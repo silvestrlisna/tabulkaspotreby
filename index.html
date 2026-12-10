@@ -56,12 +56,12 @@ const SHEET_URL = "";
 
 // photo: cesta k fotce ve složce fotky/ (nebo prázdné → zobrazí se iniciála)
 const PEOPLE = [
-  { name: "Marek",    photo: "fotky/marek.jpg" },
-  { name: "Hloža",    photo: "fotky/hloza.jpg" },
-  { name: "Terka",    photo: "fotky/terka.jpg" },
-  { name: "Vojtaano", photo: "fotky/vojtaano.jpg" },
-  { name: "Srdéčko",  photo: "fotky/srdecko.jpg" },
-  { name: "Páca",     photo: "fotky/paca.jpg" },
+  { name: "Marek",    photo: "fotky/marek.png" },
+  { name: "Hloža",    photo: "fotky/hloza.png" },
+  { name: "Terka",    photo: "fotky/terka.png" },
+  { name: "Vojtaano", photo: "fotky/vojtaano.png" },
+  { name: "Srdéčko",  photo: "fotky/srdecko.png" },
+  { name: "Páca",     photo: "fotky/paca.png" },
   { name: "Zuzka",    photo: "fotky/zuzka.jpg" },
   { name: "Derek",    photo: "fotky/derek.jpg" },
   { name: "Lenka",    photo: "fotky/lenka.jpg" }
@@ -195,7 +195,7 @@ function getQueue(){ try { return JSON.parse(localStorage.getItem("queue") || "[
 function setQueue(q){ try { localStorage.setItem("queue", JSON.stringify(q)); } catch(e){} updateStatus(); }
 function updateStatus(){
   const n = getQueue().length;
-  statusEl.textContent = !SHEET_URL ? "Sdílená tabulka není nastavená – záznamy zůstávají jen v tomto zařízení." :
+  statusEl.textContent = !SHEET_URL ? "https://script.google.com/macros/s/AKfycbx6kfiuQM6bKLt3W2AU8HsE37XEOBnHzWgryh8rYR5xdN0VTjYGiyjJcL7ZeuG__aX3/exec" :
                          n ? "Čeká na odeslání: " + n : "";
 }
 
