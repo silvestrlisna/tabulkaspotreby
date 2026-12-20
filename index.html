@@ -46,6 +46,7 @@ main{padding:18px;max-width:1100px;margin:0 auto}
 <main>
   <div id="view" class="grid"></div>
   <div id="status"></div>
+  <div class="note" style="text-align:center;font-size:13px">Hodnoty ‰ jsou jen hrubý odhad (průměrný muž 80 kg, žena 65 kg). Nejsou podkladem pro rozhodnutí o řízení – v Česku platí nulová tolerance alkoholu.</div>
 </main>
 <div id="toast" role="status"></div>
 
@@ -56,26 +57,30 @@ const SHEET_URL = "https://script.google.com/macros/s/AKfycbx6kfiuQM6bKLt3W2AU8H
 
 // photo: název fotky ve stejné složce jako index.html, přípona může být jpg/jpeg/png (nebo prázdné → iniciála)
 const PEOPLE = [
-  { name: "Marek",    photo: "marek.jpg" },
-  { name: "Hloža",    photo: "hloza.jpg" },
-  { name: "Terka",    photo: "terka.jpg" },
-  { name: "Vojtaano", photo: "vojtaano.jpg" },
-  { name: "Srdéčko",  photo: "srdecko.jpg" },
-  { name: "Páca",     photo: "paca.jpg" },
-  { name: "Zuzka",    photo: "zuzka.jpg" },
-  { name: "Derek",    photo: "derek.jpg" },
-  { name: "Lenka",    photo: "lenka.jpg" }
+  { name: "Marek",    photo: "marek.jpg",    sex: "m" },
+  { name: "Hloža",    photo: "hloza.jpg",    sex: "m" },
+  { name: "Terka",    photo: "terka.jpg",    sex: "f" },
+  { name: "Vojtaano", photo: "vojtaano.jpg", sex: "m" },
+  { name: "Srdéčko",  photo: "srdecko.jpg",  sex: "f" },
+  { name: "Páca",     photo: "paca.jpg",     sex: "m" },
+  { name: "Zuzka",    photo: "zuzka.jpg",    sex: "f" },
+  { name: "Derek",    photo: "derek.jpg",    sex: "m" },
+  { name: "Lenka",    photo: "lenka.jpg",    sex: "f" }
 ];
 
 // amount: popis porce, který se zapíše do tabulky
 const DRINKS = [
-  { name: "Pivo 0,5",          emoji: "🍺", amount: "0,5 l" },
-  { name: "Pivo 0,3",          emoji: "🍻", amount: "0,3 l" },
-  { name: "Vodka + džus",      emoji: "🧃", amount: "1 ks" },
-  { name: "Moscow Mule",       emoji: "🥤", amount: "1 ks" },
-  { name: "Tequila + citrus",  emoji: "🥃", amount: "1 ks" },
-  { name: "Pink Paloma",       emoji: "🍹", amount: "1 ks" }
+  { name: "Pivo 0,5",          emoji: "🍺", amount: "0,5 l", g: 18.5 },  // 0,5 l × 4,7 %
+  { name: "Pivo 0,3",          emoji: "🍻", amount: "0,3 l", g: 11.1 },  // 0,3 l × 4,7 %
+  { name: "Vodka + džus",      emoji: "🧃", amount: "1 ks",  g: 15.8 },  // 50 ml × 40 %
+  { name: "Moscow Mule",       emoji: "🥤", amount: "1 ks",  g: 15.8 },  // 50 ml × 40 %
+  { name: "Tequila + citrus",  emoji: "🥃", amount: "1 ks",  g: 12.6 },  // 40 ml × 40 %
+  { name: "Pink Paloma",       emoji: "🍹", amount: "1 ks",  g: 15.8 }   // 50 ml × 40 %
 ];
+
+// Odhad promile (Widmarkův vzorec) – průměrný muž / průměrná žena
+const BODY = { m: { kg: 80, r: 0.68 }, f: { kg: 65, r: 0.55 } };
+const ELIM = 0.15;   // odbourávání v ‰ za hodinu
 // Detaily – Pivo
 const BEERS = [
   { brewery: "Beskydský pivovárek", place: "Ostravice", beers: [
@@ -137,6 +142,7 @@ function showPeople(){
       b.append(img);
     } else b.append(el("div", "avatar", initial));
     b.append(el("span", "", esc(p.name)));
+    const bacEl = el("span", "sub"); bacEl.dataset.p = p.name; b.append(bacEl);
     b.onclick = () => showDrinks(p);
     view.append(b);
   });
@@ -147,6 +153,7 @@ function showPeople(){
     b.onclick = fn;
     view.append(b);
   });
+  updateBac();
 }
 
 function showBeer(){
@@ -217,17 +224,66 @@ function record(p, d){
   if (busy) return;
   busy = true; setTimeout(() => busy = false, 700);
   const q = getQueue();
-  q.push({ time: new Date().toISOString(), person: p.name, drink: d.name, amount: d.amount });
+  const rec = { time: new Date().toISOString(), person: p.name, drink: d.name, amount: d.amount };
+  q.push(rec);
   setQueue(q);
+  addRecent(rec);
   toast("Zapsáno: " + p.name + " – " + d.name);
   showPeople();
   flush();
 }
 
+/* ---- odhad promile ---- */
+const GRAMS = {};
+DRINKS.forEach(d => GRAMS[d.name] = d.g);
+GRAMS["Gin + tonic"] = 15.8;   // starší záznamy
+
+let log = [];   // záznamy ze sdílené tabulky (posledních 48 h)
+const DAY2 = 48 * 3600 * 1000;
+function getRecent(){ try { return JSON.parse(localStorage.getItem("recent") || "[]").filter(r => Date.now() - new Date(r.time) < DAY2); } catch(e){ return []; } }
+function addRecent(r){ const a = getRecent(); a.push(r); try { localStorage.setItem("recent", JSON.stringify(a)); } catch(e){} }
+
+async function fetchLog(){
+  if (!SHEET_URL) return;
+  try {
+    const r = await fetch(SHEET_URL);
+    const data = await r.json();
+    if (Array.isArray(data)) { log = data; updateBac(); }
+  } catch(e){}
+}
+
+function bacFor(p){
+  const body = BODY[p.sex]; if (!body) return 0;
+  const seen = new Set(), ev = [];
+  [...log, ...getRecent()].forEach(r => {
+    const t = new Date(r.time).getTime(), k = r.person + "|" + r.drink + "|" + t;
+    if (r.person === p.name && GRAMS[r.drink] != null && !seen.has(k)) { seen.add(k); ev.push({ t, g: GRAMS[r.drink] }); }
+  });
+  ev.sort((a, b) => a.t - b.t);
+  let bac = 0, last = null;
+  ev.forEach(e => {
+    if (last !== null) bac = Math.max(0, bac - ELIM * (e.t - last) / 3600000);
+    bac += e.g / (body.kg * body.r);
+    last = e.t;
+  });
+  if (last !== null) bac = Math.max(0, bac - ELIM * (Date.now() - last) / 3600000);
+  return bac;
+}
+
+function updateBac(){
+  PEOPLE.forEach(p => {
+    const v = bacFor(p);
+    document.querySelectorAll('[data-p="' + p.name + '"]').forEach(e => {
+      e.textContent = v >= 0.05 ? "≈ " + v.toFixed(1).replace(".", ",") + " ‰" : "";
+    });
+  });
+}
+
 document.getElementById("home").onclick = showPeople;
 window.addEventListener("online", flush);
 setInterval(flush, 30000);
-showPeople(); updateStatus(); flush();
+setInterval(() => { fetchLog(); updateBac(); }, 60000);
+showPeople(); updateStatus(); flush(); fetchLog();
 </script>
 </body>
 </html>
